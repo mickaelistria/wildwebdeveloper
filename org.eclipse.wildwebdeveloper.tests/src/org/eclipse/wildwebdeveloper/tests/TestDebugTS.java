@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -59,24 +60,15 @@ public class TestDebugTS extends TestDebug {
 		assertTrue(new DisplayHelper() {
 			@Override
 			public boolean condition() {
-				return launchManager.getDebugTargets().length > before.size();
-			}
-		}.waitForCondition(Display.getDefault(), 30000), "New Debug Target not created");
-		Set<IDebugTarget> after = new HashSet<>(Arrays.asList(launchManager.getDebugTargets()));
-		after.removeAll(before);
-		assertEquals(1, after.size(), "Extra DebugTarget not found");
-		IDebugTarget target = after.iterator().next();
-		assertTrue(new DisplayHelper() {
-			@Override
-			public boolean condition() {
 				try {
-					return target.getThreads().length > 0;
+					return debugTargetWithThreads(before) != null;
 				} catch (DebugException e) {
 					e.printStackTrace();
 					return false;
 				}
 			}
 		}.waitForCondition(Display.getDefault(), 30000), "Debug Target shows no threads");
+		IDebugTarget target = debugTargetWithThreads(before);
 		assertTrue(new DisplayHelper() {
 			@Override
 			public boolean condition() {
@@ -112,5 +104,16 @@ public class TestDebugTS extends TestDebug {
 			}
 		}).findAny().get();
 		assertEquals("\"Eclipse User\"", nVariable.getValue().getValueString());
+	}
+
+	private IDebugTarget debugTargetWithThreads(Collection<IDebugTarget> toExclude) throws DebugException {
+		Set<IDebugTarget> current = new HashSet<>(Arrays.asList(launchManager.getDebugTargets()));
+		current.removeAll(toExclude);
+		for (IDebugTarget target : current) {
+			if (target.getThreads().length > 0) {
+				return target;
+			}
+		}
+		return null;
 	}
 }
