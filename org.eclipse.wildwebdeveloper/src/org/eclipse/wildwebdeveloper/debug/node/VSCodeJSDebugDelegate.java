@@ -87,7 +87,7 @@ public abstract class VSCodeJSDebugDelegate extends DSPLaunchDelegate {
 	public static final String ARGUMENTS = "args"; //$NON-NLS-1$
 	private static final String CWD = "cwd"; //$NON-NLS-1$
 	private static final String ENV = "env"; //$NON-NLS-1$
-	protected static final String RUNTIME_EXECUTABLE = "runtimeExecutable"; //$NON-NLS-1$
+	public static final String RUNTIME_EXECUTABLE = "runtimeExecutable"; //$NON-NLS-1$
 
 	public static final String NODE_DEBUG_CMD = "/js-debug/src/dapDebugServer.js"; //$NON-NLS-1$
 	public static final String TYPESCRIPT_CONTENT_TYPE = "org.eclipse.wildwebdeveloper.ts"; //$NON-NLS-1$
@@ -109,9 +109,11 @@ public abstract class VSCodeJSDebugDelegate extends DSPLaunchDelegate {
 	private static final String ROOT_DIR = "rootDir"; //$NON-NLS-1$
 
 	protected final String type;
+	private File runtimeExecutable;
 
-	protected VSCodeJSDebugDelegate(String type) {
+	protected VSCodeJSDebugDelegate(String type, File runtimeExecutable) {
 		this.type = type;
+		this.runtimeExecutable = runtimeExecutable;
 	}
 
 	@Override
@@ -152,14 +154,12 @@ public abstract class VSCodeJSDebugDelegate extends DSPLaunchDelegate {
 		if (!cwd.isEmpty()) {
 			param.put(CWD, VariablesPlugin.getDefault().getStringVariableManager().performStringSubstitution(cwd));
 		}
-		File runtimeExecutable = NodeJSManager.getNodeJsLocation();
 		if (runtimeExecutable != null) {
 			param.put(RUNTIME_EXECUTABLE, runtimeExecutable.getAbsolutePath());
 		}
-		
-		if (!configureAdditionalParameters(param)) {
-			return;
-		}
+
+		configureAdditionalParameters(param);
+		param.putAll(customParams(configuration));
 
 		try {
 			URL fileURL = FileLocator.toFileURL(getClass().getResource(NODE_DEBUG_CMD));
@@ -172,7 +172,8 @@ public abstract class VSCodeJSDebugDelegate extends DSPLaunchDelegate {
 				Activator.getDefault().getLog().log(Status.error(ex.getMessage(), ex));
 			}
 			File cwdFile = cwd == null || cwd.isBlank() ? new File(System.getProperty("user.dir")) : new File(cwd); //$NON-NLS-1$
-			Process vscodeJsDebugExec = DebugPlugin.exec(new String[] { runtimeExecutable.getAbsolutePath(), file.getAbsolutePath(), Integer.toString(port) }, cwdFile, new String[] { "DA_TEST_DISABLE_TELEMETRY=true"}, false);
+			File node = NodeJSManager.getNodeJsLocation();
+			Process vscodeJsDebugExec = DebugPlugin.exec(new String[] { node.getAbsolutePath(), file.getAbsolutePath(), Integer.toString(port) }, cwdFile, new String[] { "DA_TEST_DISABLE_TELEMETRY=true"}, false);
 			IProcess vscodeJsDebugIProcess = DebugPlugin.newProcess(launch, vscodeJsDebugExec, "debug adapter");
 			AtomicBoolean started = new AtomicBoolean();
 			vscodeJsDebugIProcess.getStreamsProxy().getOutputStreamMonitor().addListener((text, mon) -> {
@@ -218,6 +219,8 @@ public abstract class VSCodeJSDebugDelegate extends DSPLaunchDelegate {
 			LanguageServerPlugin.logError(ex);
 		}
 	}
+
+	protected abstract Map<String, Object> customParams(ILaunchConfiguration configuration);
 
 	private boolean configureAdditionalParameters(Map<String, Object> param) {
 		String program = (String)param.get(LaunchConstants.PROGRAM);

@@ -25,6 +25,7 @@ public class ChromeRunDebugTabGroup extends AbstractLaunchConfigurationTabGroup 
 	public void createTabs(ILaunchConfigurationDialog dialog, String mode) {
 		setTabs(new ILaunchConfigurationTab[] {
 			new RunChromeDebugTab(),
+			new ChromeExecutableTab(),
 			new EnvironmentTab(),
 			new DSPOverrideSettingsTab(),
 			new CommonTab()

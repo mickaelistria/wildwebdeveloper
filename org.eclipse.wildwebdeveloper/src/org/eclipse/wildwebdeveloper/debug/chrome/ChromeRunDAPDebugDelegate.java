@@ -18,21 +18,15 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Map.Entry;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.FileLocator;
-import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
 import org.eclipse.core.variables.VariablesPlugin;
-import org.eclipse.debug.core.DebugPlugin;
-import org.eclipse.debug.core.ILaunch;
 import org.eclipse.debug.core.ILaunchConfiguration;
-import org.eclipse.debug.core.ILaunchManager;
 import org.eclipse.jface.dialogs.ErrorDialog;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.ui.internal.browser.BrowserManager;
@@ -40,87 +34,71 @@ import org.eclipse.ui.internal.browser.IBrowserDescriptor;
 import org.eclipse.wildwebdeveloper.Activator;
 import org.eclipse.wildwebdeveloper.debug.AbstractHTMLDebugDelegate;
 import org.eclipse.wildwebdeveloper.debug.LaunchConstants;
+import org.eclipse.wildwebdeveloper.debug.node.VSCodeJSDebugDelegate;
 
-import com.google.gson.JsonObject;
-
-public class ChromeRunDAPDebugDelegate extends AbstractHTMLDebugDelegate {
+public class ChromeRunDAPDebugDelegate extends VSCodeJSDebugDelegate {
 	
 	static final String ID = "org.eclipse.wildwebdeveloper.launchConfiguration.chromeRunDebug"; //$NON-NLS-1$
 
 	static final String VERBOSE = "verbose";
 	private static final String TRACE = "trace";
-	public static final String RUNTIME_EXECUTABLE = "runtimeExecutable";
 	public static final String URL = "url";
 	private static final String SOURCE_MAPS = "sourceMaps";
-	public static final String TYPE = "type";
-	public static final String CHROME = "chrome";
 	public static final String REQUEST = "request";
 	public static final String LAUNCH = "launch";
 
+	public ChromeRunDAPDebugDelegate() {
+		super("pwa-chrome", null);
+	}
+
 	@Override
-	public void launch(ILaunchConfiguration configuration, String mode, ILaunch launch, IProgressMonitor monitor)
-			throws CoreException {
+	public Map<String, Object> customParams(ILaunchConfiguration configuration) {
 		// user settings
 		Map<String, Object> param = new HashMap<>();
-
-		// Chrome executable arguments
-		String argsString = configuration.getAttribute(AbstractHTMLDebugDelegate.ARGUMENTS, "").trim(); //$NON-NLS-1$
-		if (!argsString.isEmpty()) {
-			Object[] args = Arrays.asList(argsString.split(" ")).stream() //$NON-NLS-1$
-					.filter(s -> !s.trim().isEmpty()) //
-					.map(s -> {
-						try {
-							return VariablesPlugin.getDefault().getStringVariableManager().performStringSubstitution(s);
-						} catch (CoreException e) {
-							IStatus errorStatus = new Status(IStatus.ERROR, Activator.PLUGIN_ID, e.getMessage(), e);
-							Activator.getDefault().getLog().log(errorStatus);
-							return s;
-						}
-					}) //
-					.toArray();
-			if (args.length > 0) {
-				param.put(AbstractHTMLDebugDelegate.ARGUMENTS, args);
+		try {
+			// Chrome executable arguments
+			String argsString = configuration.getAttribute(AbstractHTMLDebugDelegate.ARGUMENTS, "").trim(); //$NON-NLS-1$
+			if (!argsString.isEmpty()) {
+				Object[] args = Arrays.asList(argsString.split(" ")).stream() //$NON-NLS-1$
+						.filter(s -> !s.trim().isEmpty()) //
+						.map(s -> {
+							try {
+								return VariablesPlugin.getDefault().getStringVariableManager().performStringSubstitution(s);
+							} catch (CoreException e) {
+								IStatus errorStatus = new Status(IStatus.ERROR, Activator.PLUGIN_ID, e.getMessage(), e);
+								Activator.getDefault().getLog().log(errorStatus);
+								return s;
+							}
+						}) //
+						.toArray();
+				if (args.length > 0) {
+					param.put(AbstractHTMLDebugDelegate.ARGUMENTS, args);
+				}
 			}
-		}
-
-		// Debug environment variables
-		Map<String, String> env = configuration.getAttribute(ILaunchManager.ATTR_ENVIRONMENT_VARIABLES,
-				Collections.emptyMap());
-		if (!env.isEmpty()) {
-			JsonObject envJson = new JsonObject();
-			for (Entry<String, String> envVar : env.entrySet()) {
-				envJson.addProperty(envVar.getKey(), VariablesPlugin.getDefault().getStringVariableManager().performStringSubstitution(envVar.getValue()));
-			}
-			param.put(ILaunchManager.ATTR_ENVIRONMENT_VARIABLES, envJson);
-		}
-		
-		// File or URL to debug 
-		String url = configuration.getAttribute(URL, "");
-		if (!url.equals("")) {
-			param.put(URL, url);
-		} else {
-			param.put("file", VariablesPlugin.getDefault().getStringVariableManager().performStringSubstitution(configuration.getAttribute(LaunchConstants.PROGRAM, "no program path defined"))); //$NON-NLS-1$
-		}
-		
-		// Chrome working directory
-		String cwd = configuration.getAttribute(DebugPlugin.ATTR_WORKING_DIRECTORY, "").trim(); //$NON-NLS-1$
-		if (!cwd.isEmpty()) {
-			param.put(DebugPlugin.ATTR_WORKING_DIRECTORY, VariablesPlugin.getDefault().getStringVariableManager().performStringSubstitution(cwd));
-		}
-
-		param.put(SOURCE_MAPS, true);
-		
-		//Tell the debugger that we want to start a chrome debug session 
-		param.put(TYPE, CHROME);
-		param.put(REQUEST, LAUNCH);
-		
-		if (configuration.getAttribute(VERBOSE, false)) {
-			param.put(TRACE, VERBOSE);
-		}
-
-		super.launchWithParameters(configuration, mode, launch, monitor, param, findDebugAdapter());
-	}
 	
+			// File or URL to debug 
+			String url = configuration.getAttribute(URL, "");
+			if (!url.equals("")) {
+				param.put(URL, url);
+			} else {
+				param.put("file", VariablesPlugin.getDefault().getStringVariableManager().performStringSubstitution(configuration.getAttribute(LaunchConstants.PROGRAM, "no program path defined"))); //$NON-NLS-1$
+			}
+			param.put(SOURCE_MAPS, true);
+			param.put(REQUEST, LAUNCH);
+			
+			if (configuration.getAttribute(VERBOSE, false)) {
+				param.put(TRACE, VERBOSE);
+			}
+			String  loc = findChromeLocation(configuration);
+			if (loc != null) {
+				param.put(RUNTIME_EXECUTABLE, loc);
+			}
+		} catch (CoreException ex) {
+			Activator.getDefault().getLog().log(ex.getStatus());
+		}
+		return param;
+	}
+
 	static File findDebugAdapter() {
 		URL fileURL;
 		try {
